@@ -1,0 +1,275 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String
+  role      Role     @default(USER)
+  unitId    String?
+  unit      Unit?    @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Unit {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  name          String
+  phone         String?
+  address       String?
+  type          String?
+  contactPerson String?
+  contactPhone  String?
+  contactEmail  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users           User[]
+  procurementEntries ProcurementEntry[]
+  catalogProposals CatalogProposal[]
+
+  @@map("units")
+}
+
+model ProcurementPackage {
+  id                 String       @id @default(uuid())
+  active             Boolean      @default(true)
+  code               String       @unique
+  name               String
+  type               PackageType
+  procurementTime    String?
+  startDate          DateTime?
+  showPlanPrice      Boolean      @default(true)
+  enterSuggestedPrice Boolean     @default(false)
+  submissionDeadline DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  catalogItems       DrugCatalogItem[]
+  procurementEntries ProcurementEntry[]
+
+  @@map("procurement_packages")
+}
+
+model DrugCatalogItem {
+  id        String   @id @default(uuid())
+  packageId String
+  package   ProcurementPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  
+  // Common fields
+  stt             Int?
+  sttThongTu      String?
+  maThuoc         String?
+  donViTinh       String?
+  nhomTCKT        String?
+  giaKeHoach      Float?
+  soLuong         Int?
+  
+  // Biệt dược gốc, Vaccin specific
+  tenThuoc        String?
+  hoatChat        String?
+  hamLuong        String?
+  dangBaoChe      String?
+  duongDung       String?
+  
+  // Đông y specific
+  thanhPhanThuoc  String?
+  
+  // Vị thuốc, Dược liệu specific
+  tenViThuoc      String?
+  tenDuocLieu     String?
+  tenKhoaHoc      String?
+  boPhanDung      String?
+  phuongPhapCheBien String?
+  tieuChuanChatLuong String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("drug_catalog_items")
+}
+
+model ProcurementEntry {
+  id              String   @id @default(uuid())
+  packageId       String
+  package         ProcurementPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  unitId          String
+  unit            Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  
+  productCount    Int      @default(0)
+  totalValue      Float    @default(0)
+  expirationDate  DateTime?
+  reportSent      Boolean  @default(false)
+  sentTime        DateTime?
+  version         Int      @default(1)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  approvalNotes   String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  entryItems      EntryItem[]
+
+  @@map("procurement_entries")
+}
+
+model EntryItem {
+  id        String   @id @default(uuid())
+  entryId   String
+  entry     ProcurementEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  
+  catalogItemId     String?
+  soLuong           Int?     // Requested quantity
+  soLuongDaSuDung   Int?     // Quantity already used
+  giaDungNghi       Float?
+  ghiChu            String?
+  giaiTrinhVuot     String?  // Justification for exceeding plan
+  
+  // Store catalog item snapshot in case catalog changes
+  maThuoc       String?
+  tenThuoc      String?
+  hoatChat      String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("entry_items")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum PackageType {
+  BIET_DUOC_GOC           // Biệt dược gốc
+  GENERIC                 // Generic
+  DONG_Y                  // Đông y
+  VI_THUOC                // Vị thuốc
+  DUOC_LIEU               // Dược liệu
+  VI_THUOC_DANG_BAO_CHE   // Vị thuốc kèm dạng bào chế
+  DUOC_LIEU_BAN_THANH_PHAM // Dược liệu bán thành phẩm
+  VACCIN                  // Vaccin
+}
+
+enum ApprovalStatus {
+  PENDING    // Chờ duyệt
+  APPROVED   // Đã duyệt
+  REJECTED   // Từ chối
+}
+
+enum CatalogStatus {
+  ACTIVE     // Đang sử dụng
+  INACTIVE   // Ngưng sử dụng
+}
+
+enum ProposalStatus {
+  DRAFT      // Đang soạn thảo
+  SUBMITTED  // Đã gửi
+  APPROVED   // Đã duyệt
+  REJECTED   // Từ chối
+}
+
+enum ItemStatus {
+  PENDING    // Chờ duyệt
+  APPROVED   // Đã duyệt
+  REJECTED   // Từ chối
+}
+
+// Reference Catalog - Master drug data
+model ReferenceCatalog {
+  id          String   @id @default(uuid())
+  hoatChat    String   // Hoạt chất (Active ingredient)
+  hamLuong    String?  // Hàm lượng (Dosage)
+  dangBaoChe  String?  // Dạng bào chế (Pharmaceutical form)
+  duongDung   String?  // Đường dùng (Route of administration)
+  donViTinh   String?  // Đơn vị tính (Unit)
+  nhomTCKT    String?  // Nhóm TCKT (Technical group)
+  status      CatalogStatus @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  proposalItems ProposalItem[]
+
+  @@map("reference_catalog")
+}
+
+// Proposal Campaign - Period for collecting proposals
+model ProposalCampaign {
+  id          String   @id @default(uuid())
+  name        String
+  year        Int
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  isOpen      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  proposals   CatalogProposal[]
+
+  @@map("proposal_campaigns")
+}
+
+// Catalog Proposal - Department's proposal submission
+model CatalogProposal {
+  id          String   @id @default(uuid())
+  campaignId  String
+  campaign    ProposalCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  unitId      String
+  unit        Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  code        String   @unique
+  status      ProposalStatus @default(DRAFT)
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  reviewNotes String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items       ProposalItem[]
+
+  @@map("catalog_proposals")
+}
+
+// Proposal Item - Individual drug in a proposal
+model ProposalItem {
+  id          String   @id @default(uuid())
+  proposalId  String
+  proposal    CatalogProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  referenceId String?
+  reference   ReferenceCatalog? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
+  
+  // Mark if this is a new drug proposal
+  isNewDrug   Boolean  @default(false)
+  
+  // Drug information (snapshot from reference or manual entry)
+  hoatChat    String
+  hamLuong    String?
+  dangBaoChe  String?
+  duongDung   String?
+  donViTinh   String?
+  nhomTCKT    String?
+  
+  // Review status
+  status      ItemStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt  DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("proposal_items")
+}
+
